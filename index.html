@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lokan sää</title>
+<meta name="description" content="Lokan (Sodankylä) sääennuste, lumensyvyys, jään paksuus, revontuliennuste ja kelikamera.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❄️</text></svg>">
+<style>
+:root{
+  --bg:#eef3f8; --card:#ffffff; --text:#14202e; --muted:#5d6b7c; --line:#dbe4ee;
+  --accent:#1f7ae0; --good:#1f9d62; --warn:#d98a00; --bad:#d64545;
+  --shadow:0 1px 2px rgba(20,32,46,.06),0 6px 18px rgba(20,32,46,.06);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0d141d; --card:#16212e; --text:#e8eef5; --muted:#92a3b6; --line:#25344a; --accent:#5aa5ff; --good:#3ecf8e; --warn:#f2b441; --bad:#ff7a7a; --shadow:none}
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:22px 16px 6px;max-width:1100px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:1.6rem}
+.sub{color:var(--muted);font-size:.9rem}
+button.refresh{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:.9rem;cursor:pointer}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.box.wide{grid-column:1/-1}
+.box h2{margin:0 0 10px;font-size:1rem;display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.big{font-size:2.8rem;font-weight:700;line-height:1}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.emoji{font-size:3rem;line-height:1}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:1.15rem}
+.stat span{font-size:.78rem;color:var(--muted)}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px;margin-top:6px}
+.day{background:var(--bg);border-radius:12px;padding:10px;text-align:center;font-size:.85rem}
+.day .d{font-weight:600}
+.day .e{font-size:1.7rem;margin:2px 0}
+.day .t{font-weight:700}
+.day .t i{font-style:normal;color:var(--muted);font-weight:400}
+.day small{color:var(--muted);display:block}
+.note{color:var(--muted);font-size:.8rem;margin-top:10px}
+.note a,.links a{color:var(--accent)}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.links a{background:var(--bg);border-radius:999px;padding:6px 12px;font-size:.82rem;text-decoration:none}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:600;font-size:.85rem;color:#fff}
+.good{background:var(--good)}.warn{background:var(--warn)}.bad{background:var(--bad)}.none{background:var(--muted)}
+.chart{width:100%;height:auto;display:block;margin-top:8px}
+.kp{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:12px}
+.kp div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.7rem;color:var(--muted);height:100%}
+.kp .bar{width:100%;border-radius:6px 6px 0 0;min-height:3px}
+.kp b{color:var(--text);font-size:.8rem}
+.cam img{width:100%;border-radius:12px;display:block;background:var(--bg);min-height:160px;object-fit:cover}
+.icebig{font-size:2.4rem;font-weight:700}
+.err{color:var(--bad);font-size:.9rem}
+.loading{color:var(--muted)}
+footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:.78rem}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>❄️ Lokan sää</h1>
+    <div class="sub">Lokka, Sodankylä · <span id="updated">ladataan…</span></div>
+  </div>
+  <button class="refresh" onclick="loadAll()">Päivitä</button>
+</header>
+
+<main>
+  <section class="box wide" id="nyt"><h2>🌡️ Sää nyt</h2><div class="loading">Ladataan…</div></section>
+  <section class="box wide" id="ennuste"><h2>📅 7 vrk ennuste</h2><div class="loading">Ladataan…</div></section>
+  <section class="box wide" id="tunnit"><h2>⏱️ Seuraavat 48 tuntia</h2><div class="loading">Ladataan…</div></section>
+  <section class="box" id="lumi"><h2>☃️ Lumensyvyys</h2><div class="loading">Ladataan…</div></section>
+  <section class="box" id="jaa"><h2>🧊 Jään paksuus</h2></section>
+  <section class="box" id="revontulet"><h2>🌌 Revontuliennuste</h2><div class="loading">Ladataan…</div></section>
+  <section class="box cam" id="kamera"><h2>📷 Kelikamera</h2><div class="loading">Ladataan…</div></section>
+</main>
+
+<footer>
+  Ennuste: Open-Meteo (säämalli) · Revontulet: NOAA SWPC Kp-ennuste · Kelikamera: Fintraffic / Digitraffic.
+  Lumensyvyys on mallin arvio, ei mittaus. Tiedot ovat suuntaa antavia – tarkista jäät ja kelit aina paikallisista lähteistä.
+</footer>
+
+<script>
+/* ====== ASETUKSET – muokkaa tarvittaessa ====== */
+const LAT = 67.82, LON = 27.70;          // Lokka, Sodankylä
+/* Jään paksuus: päivitä tähän käsin, kun saat luotettavan havainnon.
+   Esim. { cm: 28, paivitetty: "2027-01-12", lahde: "Paikallinen havainto" }  (tyhjä = null) */
+const JAA = null;
+/* =============================================== */
+
+const WMO = {
+  0:["☀️","Selkeää"],1:["🌤️","Enimmäkseen selkeää"],2:["⛅","Puolipilvistä"],3:["☁️","Pilvistä"],
+  45:["🌫️","Sumua"],48:["🌫️","Huurresumua"],
+  51:["🌦️","Heikkoa tihkua"],53:["🌦️","Tihkua"],55:["🌧️","Voimakasta tihkua"],
+  56:["🌧️","Jäätävää tihkua"],57:["🌧️","Jäätävää tihkua"],
+  61:["🌧️","Heikkoa sadetta"],63:["🌧️","Sadetta"],65:["🌧️","Runsasta sadetta"],
+  66:["🌧️","Jäätävää sadetta"],67:["🌧️","Jäätävää sadetta"],
+  71:["🌨️","Heikkoa lumisadetta"],73:["🌨️","Lumisadetta"],75:["❄️","Runsasta lumisadetta"],77:["🌨️","Lumijyväsiä"],
+  80:["🌦️","Heikkoja sadekuuroja"],81:["🌧️","Sadekuuroja"],82:["🌧️","Voimakkaita kuuroja"],
+  85:["🌨️","Lumikuuroja"],86:["❄️","Voimakkaita lumikuuroja"],
+  95:["⛈️","Ukkosta"],96:["⛈️","Ukkosta ja rakeita"],99:["⛈️","Ukkosta ja rakeita"]
+};
+const wmo = c => WMO[c] || ["❔","–"];
+const $ = id => document.getElementById(id);
+const fmt = (n,d=0) => (n==null||isNaN(n)) ? "–" : Number(n).toLocaleString("fi-FI",{minimumFractionDigits:d,maximumFractionDigits:d});
+const dirs = ["pohjoinen","koillinen","itä","kaakko","etelä","lounas","länsi","luode"];
+const dirName = deg => dirs[Math.round(deg/45)%8];
+const wd = ["su","ma","ti","ke","to","pe","la"];
+function box(id, html){ $(id).innerHTML = $(id).querySelector("h2").outerHTML + html; }
+function fail(id, msg){ box(id, `<div class="err">${msg}</div>`); }
+
+/* ---------- SÄÄ + LUMI ---------- */
+async function loadWeather(){
+  const url = "https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON+
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m"+
+    "&hourly=temperature_2m,precipitation,snowfall,snow_depth,cloud_cover,wind_speed_10m"+
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,sunrise,sunset"+
+    "&timezone=Europe%2FHelsinki&wind_speed_unit=ms&forecast_days=7&past_days=7";
+  const r = await fetch(url); if(!r.ok) throw new Error("Open-Meteo "+r.status);
+  const d = await r.json();
+  const c = d.current, h = d.hourly;
+  const nowKey = c.time.slice(0,13)+":00";
+  let i = h.time.indexOf(nowKey); if(i<0) i = 0;
+
+  /* Sää nyt */
+  const [em,desc] = wmo(c.weather_code);
+  const todayIdx = d.daily.time.indexOf(c.time.slice(0,10));
+  const sr = d.daily.sunrise[todayIdx]?.slice(11), ss = d.daily.sunset[todayIdx]?.slice(11);
+  box("nyt", `
+    <div class="row"><div class="emoji">${em}</div>
+      <div><div class="big">${fmt(c.temperature_2m)}°C</div>
+      <div>${desc} · tuntuu ${fmt(c.apparent_temperature)}°C</div></div></div>
+    <div class="stats">
+      <div class="stat"><b>${fmt(c.wind_speed_10m,1)} m/s</b><span>Tuuli (${dirName(c.wind_direction_10m)})</span></div>
+      <div class="stat"><b>${fmt(c.wind_gusts_10m,1)} m/s</b><span>Puuskat</span></div>
+      <div class="stat"><b>${fmt(c.precipitation,1)} mm</b><span>Sade (tunti)</span></div>
+      <div class="stat"><b>${fmt(c.cloud_cover)} %</b><span>Pilvisyys</span></div>
+      <div class="stat"><b>${fmt(c.relative_humidity_2m)} %</b><span>Ilmankosteus</span></div>
+      <div class="stat"><b>${fmt(c.pressure_msl)} hPa</b><span>Ilmanpaine</span></div>
+      <div class="stat"><b>${sr&&ss ? (sr===ss?"–":sr+" / "+ss) : "–"}</b><span>Aurinko nousee / laskee</span></div>
+    </div>
+    <div class="note">Lähde: Open-Meteo, säämalli pisteelle Lokka (${LAT}°N, ${LON}°E).</div>`);
+
+  /* 7 vrk */
+  const dd = d.daily; let days = "";
+  for(let k=0;k<dd.time.length;k++){
+    if(dd.time[k] < c.time.slice(0,10)) continue;
+    const dt = new Date(dd.time[k]+"T12:00:00"); const [e,ds] = wmo(dd.weather_code[k]);
+    days += `<div class="day" title="${ds}"><div class="d">${wd[dt.getDay()]} ${dt.getDate()}.${dt.getMonth()+1}.</div>
+      <div class="e">${e}</div>
+      <div class="t">${fmt(dd.temperature_2m_max[k])}° <i>/ ${fmt(dd.temperature_2m_min[k])}°</i></div>
+      <small>💧 ${fmt(dd.precipitation_sum[k],1)} mm</small>
+      <small>❄️ ${fmt(dd.snowfall_sum[k],1)} cm</small>
+      <small>💨 ${fmt(dd.wind_speed_10m_max[k],1)} m/s</small></div>`;
+  }
+  box("ennuste", `<div class="days">${days}</div>`);
+
+  /* 48 h kaaviot */
+  const n = 48, T = h.temperature_2m.slice(i,i+n), P = h.precipitation.slice(i,i+n), W = h.wind_speed_10m.slice(i,i+n);
+  box("tunnit", lineChart(T,"Lämpötila °C","var(--accent)",h.time.slice(i,i+n)) +
+                barChart(P,"Sade mm/h","var(--accent)") +
+                lineChart(W,"Tuuli m/s","var(--warn)",h.time.slice(i,i+n)));
+
+  /* Lumi */
+  const sd = h.snow_depth[i]*100;
+  const sdPast = h.snow_depth[Math.max(0,i-24*7)]*100;
+  const sdFut = h.snow_depth[Math.min(h.snow_depth.length-1,i+24*7)]*100;
+  const trend = h.snow_depth.filter((_,k)=>k%6===0).map(v=>v*100);
+  const newSnow = d.daily.snowfall_sum.slice(todayIdx, todayIdx+3).reduce((a,b)=>a+(b||0),0);
+  box("lumi", `
+    <div class="row"><div class="icebig">${fmt(sd)} cm</div><div class="sub">mallin arvio nyt</div></div>
+    <div class="stats">
+      <div class="stat"><b>${fmt(sdPast)} cm</b><span>7 vrk sitten</span></div>
+      <div class="stat"><b>${fmt(sdFut)} cm</b><span>+7 vrk (ennuste)</span></div>
+      <div class="stat"><b>${fmt(newSnow,1)} cm</b><span>Uutta lunta 3 vrk</span></div>
+    </div>
+    ${lineChart(trend,"Lumensyvyys cm (14 vrk)","var(--accent)",null)}
+    <div class="note">Arvo on säämallin laskema, ei mittaus. Tarkista oikeat havainnot:</div>
+    <div class="links">
+      <a href="https://www.ilmatieteenlaitos.fi/lumitilanne-suomessa" target="_blank" rel="noopener">Ilmatieteen laitos: lumitilanne</a>
+      <a href="https://www.foreca.fi/Finland/Lokka" target="_blank" rel="noopener">Foreca</a>
+      <a href="https://www.lapinkavijat.fi/" target="_blank" rel="noopener">Lapin sää</a>
+    </div>`);
+
+  /* Revontulten pilvisyysosa tarvitsee säädatan */
+  window.__cloudNight = nightCloud(h, i);
+  return true;
+}
+
+function nightCloud(h, i){
+  let sum=0, cnt=0;
+  for(let k=i; k<Math.min(h.time.length,i+24); k++){
+    const hr = +h.time[k].slice(11,13);
+    if(hr>=17 || hr<=6){ sum+=h.cloud_cover[k]; cnt++; }
+  }
+  return cnt ? sum/cnt : null;
+}
+
+/* ---------- KAAVIOT (SVG) ---------- */
+function lineChart(vals,label,color,times){
+  const w=600,h=140,pl=34,pr=8,pt=14,pb=22;
+  const clean = vals.filter(v=>v!=null); if(!clean.length) return "";
+  let mn=Math.min(...clean), mx=Math.max(...clean); if(mn===mx){mn-=1;mx+=1}
+  const x = k=>pl+(w-pl-pr)*k/(vals.length-1), y = v=>pt+(h-pt-pb)*(1-(v-mn)/(mx-mn));
+  const pts = vals.map((v,k)=>v==null?null:x(k).toFixed(1)+","+y(v).toFixed(1)).filter(Boolean).join(" ");
+  let ticks="";
+  if(times){ for(let k=0;k<times.length;k+=12){ ticks += `<text x="${x(k)}" y="${h-6}" font-size="10" fill="var(--muted)" text-anchor="middle">${times[k].slice(11,13)}:00</text>`; } }
+  const zero = (mn<0&&mx>0) ? `<line x1="${pl}" x2="${w-pr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/>` : "";
+  return `<div class="note" style="margin:10px 0 0">${label}</div>
+  <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">
+    ${zero}
+    <text x="4" y="${pt+4}" font-size="10" fill="var(--muted)">${fmt(mx)}</text>
+    <text x="4" y="${h-pb}" font-size="10" fill="var(--muted)">${fmt(mn)}</text>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    ${ticks}
+  </svg>`;
+}
+function barChart(vals,label,color){
+  const w=600,h=90,pl=34,pr=8,pt=8,pb=6;
+  const mx = Math.max(0.5,...vals.map(v=>v||0)), bw=(w-pl-pr)/vals.length;
+  const bars = vals.map((v,k)=>{const bh=(h-pt-pb)*(v||0)/mx; return `<rect x="${pl+k*bw+1}" y="${h-pb-bh}" width="${bw-2}" height="${bh}" rx="2" fill="${color}"/>`}).join("");
+  return `<div class="note" style="margin:10px 0 0">${label} (maks ${fmt(mx,1)})</div>
+  <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${bars}</svg>`;
+}
+
+/* ---------- JÄÄ ---------- */
+function renderIce(){
+  const links = `<div class="links">
+    <a href="https://www.vesi.fi/en/ice-situation/" target="_blank" rel="noopener">Vesi.fi: jäätilanne</a>
+    <a href="https://www.google.com/search?q=Lokan+tekoallas+j%C3%A4%C3%A4n+paksuus" target="_blank" rel="noopener">Haku: Lokan jään paksuus</a>
+    <a href="https://www.sodankyla.fi/" target="_blank" rel="noopener">Sodankylä</a>
+  </div>`;
+  if(JAA && JAA.cm!=null){
+    const cm = JAA.cm;
+    const [cls,txt] = cm>=25?["good","Kantaa kävelijän"]:cm>=15?["warn","Varovaisuutta"]:["bad","Heikko jää"];
+    box("jaa", `<div class="row"><div class="icebig">${fmt(cm)} cm</div><span class="pill ${cls}">${txt}</span></div>
+      <div class="note">Päivitetty ${JAA.paivitetty||"?"}${JAA.lahde?" · "+JAA.lahde:""}</div>${links}
+      <div class="note">Teräsjään kantavuus: vähintään 10 cm jalan, 15–20 cm moottorikelkalla/kelkalla. Tekojärven jää voi olla epätasaista vedenpinnan vaihtelun takia – älä luota yksittäiseen lukemaan.</div>`);
+  } else {
+    box("jaa", `<div class="row"><div class="icebig">–</div><div class="sub">Ei automaattista lukemaa</div></div>
+      <div class="note">Lokan tekoaltaan jään paksuudelle ei ole avointa rajapintaa, joten arvon voi lisätä käsin tiedoston alussa olevaan <code>JAA</code>-asetukseen (cm, päivämäärä, lähde). Tekojärven jää on epätasaista, joten tarkista aina paikallisista lähteistä.</div>${links}`);
+  }
+}
+
+/* ---------- REVONTULET ---------- */
+async function loadAurora(){
+  const r = await fetch("https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json");
+  if(!r.ok) throw new Error("NOAA "+r.status);
+  let raw = await r.json(), rows;
+  if(Array.isArray(raw[0])){ const hd = raw[0]; rows = raw.slice(1).map(a=>Object.fromEntries(a.map((v,k)=>[hd[k],v]))); }
+  else rows = raw;
+  const now = Date.now();
+  const list = rows.map(o=>({t:new Date(o.time_tag.replace(" ","T")+"Z"), kp:parseFloat(o.kp)}))
+                   .filter(o=>!isNaN(o.kp) && o.t.getTime() > now-3*3600e3)
+                   .slice(0,9);
+  if(!list.length) throw new Error("Ei dataa");
+  const kpMax = Math.max(...list.slice(0,8).map(o=>o.kp));
+  const kpNow = list[0].kp;
+  let [cls,txt] = kpMax>=5?["good","Erittäin hyvä mahdollisuus"]:kpMax>=3?["good","Hyvä mahdollisuus"]:kpMax>=1.5?["warn","Mahdollisia, jos taivas on selkeä"]:["none","Heikko aktiivisuus"];
+  const cloud = window.__cloudNight;
+  let sky = "";
+  if(cloud!=null){
+    const [c2,t2] = cloud<30?["good","Selkeää – hyvä näkyvyys"]:cloud<65?["warn","Osittain pilvistä"]:["bad","Pilvistä – huono näkyvyys"];
+    sky = `<div style="margin-top:12px"><span class="pill ${c2}">${t2}</span> <span class="sub">yön pilvisyys keskim. ${fmt(cloud)} %</span></div>`;
+  }
+  const bars = list.slice(0,8).map(o=>{
+    const col = o.kp>=5?"var(--bad)":o.kp>=3?"var(--good)":o.kp>=1.5?"var(--warn)":"var(--muted)";
+    const hh = o.t.toLocaleTimeString("fi-FI",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Helsinki"});
+    return `<div><b>${fmt(o.kp,1)}</b><div class="bar" style="height:${Math.max(3,o.kp/9*80)}px;background:${col}"></div>${hh}</div>`;
+  }).join("");
+  box("revontulet", `
+    <div class="row"><div class="icebig">Kp ${fmt(kpMax,1)}</div><span class="pill ${cls}">${txt}</span></div>
+    <div class="sub">Korkein ennustettu Kp seuraavan ~24 h aikana (nyt ${fmt(kpNow,1)}).</div>
+    ${sky}
+    <div class="kp">${bars}</div>
+    <div class="note">Lokka on revontulialueella: jo Kp 1–2 riittää usein, kun on pimeää ja selkeää. Palkkien alla kellonaika (Suomen aika).</div>
+    <div class="links">
+      <a href="https://www.ilmatieteenlaitos.fi/revontulet-ja-avaruussaa" target="_blank" rel="noopener">Ilmatieteen laitos: revontulet ja avaruussää</a>
+      <a href="https://www.swpc.noaa.gov/products/aurora-30-minute-forecast" target="_blank" rel="noopener">NOAA 30 min ennuste</a>
+    </div>`);
+}
+
+/* ---------- KELIKAMERA ---------- */
+const CAM_PAGE = "https://www.kelikamerat.info/kelikamerat/Lappi/Sodankyla/tie-4/vt4_Sodankyla_Porttipahta";
+async function loadCam(){
+  const r = await fetch("https://tie.digitraffic.fi/api/weathercam/v1/stations");
+  if(!r.ok) throw new Error("Digitraffic "+r.status);
+  const j = await r.json();
+  const st = j.features.map(f=>({name:f.properties.name||"", id:f.properties.id, lon:f.geometry.coordinates[0], lat:f.geometry.coordinates[1]}));
+  let pick = st.find(s=>/porttipahta/i.test(s.name));
+  if(!pick){
+    const dist = s=>Math.hypot(s.lat-LAT, (s.lon-LON)*Math.cos(LAT*Math.PI/180));
+    pick = st.filter(s=>/sodankyl/i.test(s.name)).sort((a,b)=>dist(a)-dist(b))[0] || st.sort((a,b)=>dist(a)-dist(b))[0];
+  }
+  const rs = await fetch("https://tie.digitraffic.fi/api/weathercam/v1/stations/"+pick.id);
+  const sj = await rs.json();
+  const presets = (sj.properties.presets||[]).filter(p=>p.inCollection!==false);
+  if(!presets.length) throw new Error("Ei kuvia");
+  const imgs = presets.slice(0,4).map(p=>`<div style="margin-bottom:10px"><img src="${p.imageUrl}?t=${Date.now()}" alt="Kelikamera ${pick.name}" loading="lazy"></div>`).join("");
+  const nice = pick.name.replace(/^[a-z]+_/i,"").replace(/_/g," ");
+  box("kamera", imgs + `<div class="note">${nice} · kuva päivittyy noin 10 min välein.</div>
+    <div class="links"><a href="${CAM_PAGE}" target="_blank" rel="noopener">Avaa kelikamerat.info</a></div>`);
+}
+
+/* ---------- KÄYNNISTYS ---------- */
+async function loadAll(){
+  $("updated").textContent = "päivitetään…";
+  renderIce();
+  try{ await loadWeather(); }catch(e){ ["nyt","ennuste","tunnit","lumi"].forEach(id=>fail(id,"Säätietoja ei saatu haettua ("+e.message+").")); window.__cloudNight=null; }
+  try{ await loadAurora(); }catch(e){ box("revontulet", `<div class="err">Revontuliennustetta ei saatu haettua (${e.message}).</div>
+    <div class="links"><a href="https://www.ilmatieteenlaitos.fi/revontulet-ja-avaruussaa" target="_blank" rel="noopener">Ilmatieteen laitos</a></div>`); }
+  try{ await loadCam(); }catch(e){ box("kamera", `<div class="err">Kamerakuvaa ei saatu haettua.</div>
+    <div class="links"><a href="${CAM_PAGE}" target="_blank" rel="noopener">Avaa kelikamerat.info</a></div>`); }
+  $("updated").textContent = "päivitetty " + new Date().toLocaleTimeString("fi-FI",{hour:"2-digit",minute:"2-digit"});
+}
+loadAll();
+setInterval(loadAll, 15*60*1000);
+</script>
+</body>
+</html>
