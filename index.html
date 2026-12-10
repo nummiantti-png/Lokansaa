@@ -46,6 +46,10 @@ main{max-width:1100px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px
 .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:600;font-size:.85rem;color:#fff}
 .good{background:var(--good)}.warn{background:var(--warn)}.bad{background:var(--bad)}.none{background:var(--muted)}
 .chart{width:100%;height:auto;display:block;margin-top:8px}
+.chartbox{background:var(--bg);border:1px solid var(--line);border-left:5px solid var(--c,var(--accent));border-radius:12px;padding:12px 14px 8px;margin-top:14px}
+.chartbox .ctitle{font-weight:700;font-size:1.05rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chartbox .cextra{margin-left:auto;font-weight:400;font-size:.85rem;color:var(--muted)}
+.chartbox .chart{margin-top:6px}
 .kp{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:12px}
 .kp div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.7rem;color:var(--muted);height:100%}
 .kp .bar{width:100%;border-radius:6px 6px 0 0;min-height:3px}
@@ -54,6 +58,20 @@ main{max-width:1100px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px
 .icebig{font-size:2.4rem;font-weight:700}
 .err{color:var(--bad);font-size:.9rem}
 .loading{color:var(--muted)}
+/* Suurempi teksti: Sää nyt ja 7 vrk ennuste */
+#nyt .big{font-size:3.4rem}
+#nyt .row>div:last-child>div:last-child{font-size:1.2rem;margin-top:4px}
+#nyt .emoji{font-size:3.6rem}
+#nyt .stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#nyt .stat{padding:12px 14px}
+#nyt .stat b{font-size:1.45rem}
+#nyt .stat span{font-size:.95rem}
+#nyt .note{font-size:.9rem}
+#ennuste .days{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+#ennuste .day{font-size:1.05rem;padding:12px 10px}
+#ennuste .day .e{font-size:2.4rem}
+#ennuste .day .t{font-size:1.3rem}
+#ennuste .day small{font-size:.95rem;margin-top:2px}
 footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:.78rem}
 </style>
 </head>
@@ -158,15 +176,17 @@ async function loadWeather(){
 
   /* 48 h kaaviot */
   const n = 48, T = h.temperature_2m.slice(i,i+n), P = h.precipitation.slice(i,i+n), W = h.wind_speed_10m.slice(i,i+n);
-  box("tunnit", lineChart(T,"Lämpötila °C","var(--accent)",h.time.slice(i,i+n)) +
-                barChart(P,"Sade mm/h","var(--accent)") +
-                lineChart(W,"Tuuli m/s","var(--warn)",h.time.slice(i,i+n)));
+  const TT = h.time.slice(i,i+n);
+  box("tunnit", lineChart(T,"🌡️ Lämpötila °C","#e0574f",TT) +
+                barChart(P,"💧 Sade mm/h","#1f7ae0",TT) +
+                lineChart(W,"💨 Tuuli m/s","#d98a00",TT));
 
   /* Lumi */
   const sd = h.snow_depth[i]*100;
   const sdPast = h.snow_depth[Math.max(0,i-24*7)]*100;
   const sdFut = h.snow_depth[Math.min(h.snow_depth.length-1,i+24*7)]*100;
   const trend = h.snow_depth.filter((_,k)=>k%6===0).map(v=>v*100);
+  const trendT = h.time.filter((_,k)=>k%6===0);
   const newSnow = d.daily.snowfall_sum.slice(todayIdx, todayIdx+3).reduce((a,b)=>a+(b||0),0);
   box("lumi", `
     <div class="row"><div class="icebig">${fmt(sd)} cm</div><div class="sub">mallin arvio nyt</div></div>
@@ -175,7 +195,7 @@ async function loadWeather(){
       <div class="stat"><b>${fmt(sdFut)} cm</b><span>+7 vrk (ennuste)</span></div>
       <div class="stat"><b>${fmt(newSnow,1)} cm</b><span>Uutta lunta 3 vrk</span></div>
     </div>
-    ${lineChart(trend,"Lumensyvyys cm (14 vrk)","var(--accent)",null)}
+    ${lineChart(trend,"☃️ Lumensyvyys cm (14 vrk)","#1f7ae0",trendT,6)}
     <div class="note">Arvo on säämallin laskema, ei mittaus. Tarkista oikeat havainnot:</div>
     <div class="links">
       <a href="https://www.ilmatieteenlaitos.fi/lumitilanne-suomessa" target="_blank" rel="noopener">Ilmatieteen laitos: lumitilanne</a>
@@ -198,30 +218,74 @@ function nightCloud(h, i){
 }
 
 /* ---------- KAAVIOT (SVG) ---------- */
-function lineChart(vals,label,color,times){
-  const w=600,h=140,pl=34,pr=8,pt=14,pb=22;
-  const clean = vals.filter(v=>v!=null); if(!clean.length) return "";
-  let mn=Math.min(...clean), mx=Math.max(...clean); if(mn===mx){mn-=1;mx+=1}
-  const x = k=>pl+(w-pl-pr)*k/(vals.length-1), y = v=>pt+(h-pt-pb)*(1-(v-mn)/(mx-mn));
-  const pts = vals.map((v,k)=>v==null?null:x(k).toFixed(1)+","+y(v).toFixed(1)).filter(Boolean).join(" ");
-  let ticks="";
-  if(times){ for(let k=0;k<times.length;k+=12){ ticks += `<text x="${x(k)}" y="${h-6}" font-size="10" fill="var(--muted)" text-anchor="middle">${times[k].slice(11,13)}:00</text>`; } }
-  const zero = (mn<0&&mx>0) ? `<line x1="${pl}" x2="${w-pr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)" stroke-dasharray="3 3"/>` : "";
-  return `<div class="note" style="margin:10px 0 0">${label}</div>
-  <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">
-    ${zero}
-    <text x="4" y="${pt+4}" font-size="10" fill="var(--muted)">${fmt(mx)}</text>
-    <text x="4" y="${h-pb}" font-size="10" fill="var(--muted)">${fmt(mn)}</text>
-    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-    ${ticks}
-  </svg>`;
+function niceTicks(mn,mx,count){
+  if(mx-mn<1e-9){ mx=mn+1; }
+  const raw=(mx-mn)/count, mag=Math.pow(10,Math.floor(Math.log10(raw))), nrm=raw/mag;
+  const step=(nrm<=1?1:nrm<=2?2:nrm<=5?5:10)*mag;
+  const start=Math.floor(mn/step+1e-9)*step, end=Math.ceil(mx/step-1e-9)*step, ticks=[];
+  for(let v=start; v<=end+step/2; v+=step) ticks.push(+v.toFixed(6));
+  return {ticks,step,min:ticks[0],max:ticks[ticks.length-1]};
 }
-function barChart(vals,label,color){
-  const w=600,h=90,pl=34,pr=8,pt=8,pb=6;
-  const mx = Math.max(0.5,...vals.map(v=>v||0)), bw=(w-pl-pr)/vals.length;
-  const bars = vals.map((v,k)=>{const bh=(h-pt-pb)*(v||0)/mx; return `<rect x="${pl+k*bw+1}" y="${h-pb-bh}" width="${bw-2}" height="${bh}" rx="2" fill="${color}"/>`}).join("");
-  return `<div class="note" style="margin:10px 0 0">${label} (maks ${fmt(mx,1)})</div>
-  <svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${bars}</svg>`;
+function chartWrap(title,color,svg,extra){
+  return `<div class="chartbox" style="--c:${color}"><div class="ctitle"><span class="dot"></span>${title}<span class="cextra">${extra||""}</span></div>${svg}</div>`;
+}
+/* Ruudukko: vaaka- ja pystyviivat + akselit. stepH = tuntia pisteiden välillä */
+function gridSvg(vals,times,stepH,yt,w,h,pl,pr,pt,pb){
+  const n=vals.length, x=k=>pl+(w-pl-pr)*k/Math.max(1,n-1);
+  const y=v=>pt+(h-pt-pb)*(1-(v-yt.min)/(yt.max-yt.min));
+  const dec = yt.step<1 ? 1 : 0;
+  let g="";
+  yt.ticks.forEach(v=>{
+    const zero = v===0 && yt.min<0;
+    g += `<line x1="${pl}" x2="${w-pr}" y1="${y(v)}" y2="${y(v)}" stroke="${zero?"var(--muted)":"var(--line)"}" stroke-width="${zero?1.6:1}"/>`+
+         `<text x="${pl-6}" y="${y(v)+4}" font-size="12" fill="var(--muted)" text-anchor="end">${fmt(v,dec)}</text>`;
+  });
+  if(times){
+    let lastLabelDay=-99;
+    times.forEach((t,k)=>{
+      const hr=+t.slice(11,13), day=new Date(t.slice(0,10)+"T12:00:00");
+      const isMid = hr===0;
+      if(stepH<=1){
+        if(hr%6!==0) return;
+        g += `<line x1="${x(k)}" x2="${x(k)}" y1="${pt}" y2="${h-pb}" stroke="${isMid?"var(--muted)":"var(--line)"}" stroke-width="${isMid?1.6:1}" ${isMid?'stroke-dasharray="4 3"':""}/>`;
+        g += `<text x="${x(k)}" y="${h-pb+15}" font-size="12" fill="var(--muted)" text-anchor="middle">${String(hr).padStart(2,"0")}</text>`;
+        if(isMid) g += `<text x="${x(k)}" y="${h-pb+29}" font-size="12" font-weight="700" fill="var(--text)" text-anchor="middle">${wd[day.getDay()]} ${day.getDate()}.${day.getMonth()+1}.</text>`;
+      } else {
+        if(!isMid) return;
+        g += `<line x1="${x(k)}" x2="${x(k)}" y1="${pt}" y2="${h-pb}" stroke="var(--line)"/>`;
+        if(Math.round(day.getTime()/864e5)%2===0 || true){
+          g += `<text x="${x(k)}" y="${h-pb+15}" font-size="11" fill="var(--muted)" text-anchor="middle">${day.getDate()}.${day.getMonth()+1}.</text>`;
+        }
+      }
+    });
+  }
+  return {g,x,y};
+}
+function lineChart(vals,label,color,times,stepH){
+  stepH = stepH||1;
+  const clean=vals.filter(v=>v!=null); if(!clean.length) return "";
+  const w=640,h=220,pl=40,pr=12,pt=14,pb=42;
+  const yt=niceTicks(Math.min(...clean),Math.max(...clean),5);
+  const {g,x,y}=gridSvg(vals,times,stepH,yt,w,h,pl,pr,pt,pb);
+  const pts=vals.map((v,k)=>v==null?null:x(k).toFixed(1)+","+y(v).toFixed(1)).filter(Boolean).join(" ");
+  const area=`${pl},${h-pb} ${pts} ${x(vals.length-1)},${h-pb}`;
+  const svg=`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">
+    ${g}
+    <polygon points="${area}" fill="${color}" opacity=".10"/>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+  return chartWrap(label,color,svg,`min ${fmt(Math.min(...clean),1)} · maks ${fmt(Math.max(...clean),1)}`);
+}
+function barChart(vals,label,color,times,stepH){
+  stepH = stepH||1;
+  const w=640,h=200,pl=40,pr=12,pt=14,pb=42;
+  const mxv=Math.max(1,...vals.map(v=>v||0));
+  const yt=niceTicks(0,mxv,4);
+  const {g,x,y}=gridSvg(vals,times,stepH,yt,w,h,pl,pr,pt,pb);
+  const bw=(w-pl-pr)/vals.length;
+  const bars=vals.map((v,k)=>{ if(!v) return ""; const top=y(v); return `<rect x="${pl+k*bw+1}" y="${top}" width="${Math.max(2,bw-2)}" height="${h-pb-top}" rx="2" fill="${color}"/>`; }).join("");
+  const sum=vals.reduce((a,b)=>a+(b||0),0);
+  return chartWrap(label,color,`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${g}${bars}</svg>`,`yhteensä ${fmt(sum,1)} mm`);
 }
 
 /* ---------- JÄÄ ---------- */
