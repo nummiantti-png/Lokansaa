@@ -50,6 +50,15 @@ main{max-width:1100px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px
 .chartbox .ctitle{font-weight:700;font-size:1.05rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .chartbox .cextra{margin-left:auto;font-weight:400;font-size:.85rem;color:var(--muted)}
 .chartbox .chart{margin-top:6px}
+.icetabs{display:flex;gap:8px;margin:14px 0 8px}
+.icetab{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:.95rem;cursor:pointer}
+.icetab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.icemapimg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto;border-radius:12px;background:#fff}
+.iceleg{max-width:100%;height:auto;display:block;margin:0 auto 8px}
+#lumi .stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#lumi .stat b{font-size:1.45rem}
+#lumi .stat span{font-size:.95rem}
+#lumi .icebig{font-size:3rem}
 .kp{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:12px}
 .kp div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.7rem;color:var(--muted);height:100%}
 .kp .bar{width:100%;border-radius:6px 6px 0 0;min-height:3px}
@@ -88,8 +97,8 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
   <section class="box wide" id="nyt"><h2>🌡️ Sää nyt</h2><div class="loading">Ladataan…</div></section>
   <section class="box wide" id="ennuste"><h2>📅 7 vrk ennuste</h2><div class="loading">Ladataan…</div></section>
   <section class="box wide" id="tunnit"><h2>⏱️ Seuraavat 48 tuntia</h2><div class="loading">Ladataan…</div></section>
-  <section class="box" id="lumi"><h2>☃️ Lumensyvyys</h2><div class="loading">Ladataan…</div></section>
-  <section class="box" id="jaa"><h2>🧊 Jään paksuus</h2></section>
+  <section class="box wide" id="lumi"><h2>☃️ Lumensyvyys</h2><div class="loading">Ladataan…</div></section>
+  <section class="box wide" id="jaa"><h2>🧊 Jään paksuus</h2></section>
   <section class="box" id="revontulet"><h2>🌌 Revontuliennuste</h2><div class="loading">Ladataan…</div></section>
   <section class="box cam" id="kamera"><h2>📷 Kelikamera</h2><div class="loading">Ladataan…</div></section>
 </main>
@@ -102,8 +111,9 @@ footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
 <script>
 /* ====== ASETUKSET – muokkaa tarvittaessa ====== */
 const LAT = 67.82, LON = 27.70;          // Lokka, Sodankylä
-/* Jään paksuus: päivitä tähän käsin, kun saat luotettavan havainnon.
-   Esim. { cm: 28, paivitetty: "2027-01-12", lahde: "Paikallinen havainto" }  (tyhjä = null) */
+/* Jään paksuus: SYKEn Lokka-havainto haetaan automaattisesti. Jos sinulla on tuoreempi oma havainto,
+   kirjoita se tähän, niin se ohittaa SYKEn (kunhan päivämäärä on uudempi).
+   Esim. const JAA = { cm: 14, paivitetty: "2026-12-12", lahde: "Oma mittaus" };  (tyhjä = null) */
 const JAA = null;
 /* =============================================== */
 
@@ -195,7 +205,7 @@ async function loadWeather(){
       <div class="stat"><b>${fmt(sdFut)} cm</b><span>+7 vrk (ennuste)</span></div>
       <div class="stat"><b>${fmt(newSnow,1)} cm</b><span>Uutta lunta 3 vrk</span></div>
     </div>
-    ${lineChart(trend,"☃️ Lumensyvyys cm (14 vrk)","#1f7ae0",trendT,6)}
+    ${lineChart(trend,"☃️ Lumensyvyys cm (7 vrk taakse ja 7 vrk eteenpäin)","#1f7ae0",trendT,6,{h:340,pointLabels:true,nowIdx:Math.round(i/6),dec:0})}
     <div class="note">Arvo on säämallin laskema, ei mittaus. Tarkista oikeat havainnot:</div>
     <div class="links">
       <a href="https://www.ilmatieteenlaitos.fi/lumitilanne-suomessa" target="_blank" rel="noopener">Ilmatieteen laitos: lumitilanne</a>
@@ -261,20 +271,38 @@ function gridSvg(vals,times,stepH,yt,w,h,pl,pr,pt,pb){
   }
   return {g,x,y};
 }
-function lineChart(vals,label,color,times,stepH){
-  stepH = stepH||1;
+function lineChart(vals,label,color,times,stepH,opts){
+  stepH = stepH||1; opts = opts||{};
   const clean=vals.filter(v=>v!=null); if(!clean.length) return "";
-  const w=640,h=220,pl=40,pr=12,pt=14,pb=42;
+  const w=640,h=opts.h||220,pl=40,pr=14,pt=opts.pointLabels?28:14,pb=42;
   const yt=niceTicks(Math.min(...clean),Math.max(...clean),5);
   const {g,x,y}=gridSvg(vals,times,stepH,yt,w,h,pl,pr,pt,pb);
   const pts=vals.map((v,k)=>v==null?null:x(k).toFixed(1)+","+y(v).toFixed(1)).filter(Boolean).join(" ");
   const area=`${pl},${h-pb} ${pts} ${x(vals.length-1)},${h-pb}`;
+  let extra="";
+  if(opts.nowIdx!=null && vals[opts.nowIdx]!=null){
+    const nx=x(opts.nowIdx);
+    extra += `<line x1="${nx}" x2="${nx}" y1="${pt}" y2="${h-pb}" stroke="${color}" stroke-width="2" stroke-dasharray="5 4"/>`+
+             `<text x="${nx}" y="${pt-4}" font-size="12" font-weight="700" fill="${color}" text-anchor="middle">nyt</text>`;
+  }
+  if(opts.pointLabels && times){
+    times.forEach((t,k)=>{
+      if(vals[k]==null || +t.slice(11,13)!==0) return;
+      const isNow = opts.nowIdx!=null && Math.abs(k-opts.nowIdx)<=1;
+      extra += `<circle cx="${x(k)}" cy="${y(vals[k])}" r="4" fill="var(--card)" stroke="${color}" stroke-width="2.5"/>`+
+               `<text x="${x(k)}" y="${y(vals[k])-10}" font-size="13" font-weight="700" fill="var(--text)" text-anchor="middle">${fmt(vals[k],opts.dec??0)}</text>`;
+    });
+    if(opts.nowIdx!=null && vals[opts.nowIdx]!=null){
+      extra += `<circle cx="${x(opts.nowIdx)}" cy="${y(vals[opts.nowIdx])}" r="5.5" fill="${color}"/>`;
+    }
+  }
   const svg=`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">
     ${g}
     <polygon points="${area}" fill="${color}" opacity=".10"/>
     <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    ${extra}
   </svg>`;
-  return chartWrap(label,color,svg,`min ${fmt(Math.min(...clean),1)} · maks ${fmt(Math.max(...clean),1)}`);
+  return chartWrap(label,color,svg,`min ${fmt(Math.min(...clean),opts.dec??1)} · maks ${fmt(Math.max(...clean),opts.dec??1)}`);
 }
 function barChart(vals,label,color,times,stepH){
   stepH = stepH||1;
@@ -289,22 +317,66 @@ function barChart(vals,label,color,times,stepH){
 }
 
 /* ---------- JÄÄ ---------- */
-function renderIce(){
-  const links = `<div class="links">
-    <a href="https://www.vesi.fi/en/ice-situation/" target="_blank" rel="noopener">Vesi.fi: jäätilanne</a>
-    <a href="https://www.google.com/search?q=Lokan+tekoallas+j%C3%A4%C3%A4n+paksuus" target="_blank" rel="noopener">Haku: Lokan jään paksuus</a>
-    <a href="https://www.sodankyla.fi/" target="_blank" rel="noopener">Sodankylä</a>
-  </div>`;
+/* SYKE:n havaintopaikka Lokka (mittaukset kuun 10., 20. ja 30. pv). Varalla viimeisin tallennettu arvo. */
+const SYKE_URL = "https://wwwi3.ymparisto.fi/i3/tilanne/fin/Jaanpaksuus/data/I65902.txt";
+const SYKE_VARA = {cm:11, date:"30.11.2026"};
+const ICE_MAPS = {
+  hav: {img:"https://wwwi3.ymparisto.fi/i3/tilanne/fin/Jaanpaksuus/image/jaat.gif",
+        link:"https://wwwi3.ymparisto.fi/i3/tilanne/fin/Jaanpaksuus/Jaanpaksuus.htm",
+        legend:null, text:"SYKE:n mittaushavainnot (Lokka on kartalla Sodankylän eteläpuolella)."},
+  malli:{img:"https://wwwi2.ymparisto.fi/i2/90/hice2/tanaan.gif",
+        link:"https://wwwi2.ymparisto.fi/i2/90/hice2/vesitilanne.html",
+        legend:"https://wwwi2.ymparisto.fi/i2/90/hice2/hice2_fi.gif", text:"SYKE:n vesistömallin laskema jäänpaksuus tänään. Mallin arvo, ei mittaus."}
+};
+function parseFiDate(t){ const m=/^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(t||""); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
+function daysAgo(d){ return d ? Math.max(0,Math.round((Date.now()-d.getTime())/864e5)) : null; }
+async function loadIce(){
+  let obs = SYKE_VARA, live = false;
+  try{
+    const r = await fetch(SYKE_URL,{cache:"no-store"});
+    if(r.ok){
+      const lines = (await r.text()).trim().split(/\r?\n/).filter(Boolean);
+      const parts = lines[lines.length-1].split(";");
+      const cm = parseFloat(String(parts[1]).replace(",","."));
+      if(parseFiDate(parts[0]) && !isNaN(cm)){ obs = {cm, date:parts[0].trim()}; live = true; }
+    }
+  }catch(e){ /* selain voi estää haun – käytetään tallennettua arvoa */ }
+  renderIce(obs, live);
+}
+function showIceMap(key){
+  const m = ICE_MAPS[key]; if(!m) return;
+  document.querySelectorAll(".icetab").forEach(b=>b.classList.toggle("on", b.dataset.k===key));
+  $("icemap").innerHTML =
+    (m.legend ? `<img class="iceleg" src="${m.legend}" alt="Selite" referrerpolicy="no-referrer" onerror="this.style.display='none'">` : "") +
+    `<a href="${m.link}" target="_blank" rel="noopener"><img class="icemapimg" src="${m.img}?t=${Math.floor(Date.now()/600000)}" alt="Jäänpaksuuskartta" referrerpolicy="no-referrer"></a>
+     <div class="note">${m.text} Napauta karttaa avataksesi alkuperäisen.</div>`;
+}
+function renderIce(obs, live){
+  let cm = obs.cm, dateTxt = obs.date, src = "SYKE, havaintopaikka Lokka";
+  /* Oma käsin lisätty havainto ohittaa SYKEn, jos se on uudempi */
   if(JAA && JAA.cm!=null){
-    const cm = JAA.cm;
-    const [cls,txt] = cm>=25?["good","Kantaa kävelijän"]:cm>=15?["warn","Varovaisuutta"]:["bad","Heikko jää"];
-    box("jaa", `<div class="row"><div class="icebig">${fmt(cm)} cm</div><span class="pill ${cls}">${txt}</span></div>
-      <div class="note">Päivitetty ${JAA.paivitetty||"?"}${JAA.lahde?" · "+JAA.lahde:""}</div>${links}
-      <div class="note">Teräsjään kantavuus: vähintään 10 cm jalan, 15–20 cm moottorikelkalla/kelkalla. Tekojärven jää voi olla epätasaista vedenpinnan vaihtelun takia – älä luota yksittäiseen lukemaan.</div>`);
-  } else {
-    box("jaa", `<div class="row"><div class="icebig">–</div><div class="sub">Ei automaattista lukemaa</div></div>
-      <div class="note">Lokan tekoaltaan jään paksuudelle ei ole avointa rajapintaa, joten arvon voi lisätä käsin tiedoston alussa olevaan <code>JAA</code>-asetukseen (cm, päivämäärä, lähde). Tekojärven jää on epätasaista, joten tarkista aina paikallisista lähteistä.</div>${links}`);
+    const jd = JAA.paivitetty ? new Date(JAA.paivitetty+"T12:00:00") : null;
+    const od = parseFiDate(obs.date);
+    if(!jd || !od || jd>=od){ cm = JAA.cm; dateTxt = jd ? `${jd.getDate()}.${jd.getMonth()+1}.${jd.getFullYear()}` : "?"; src = JAA.lahde || "Oma havainto"; }
   }
+  const age = daysAgo(parseFiDate(dateTxt));
+  const [cls,txt] = cm>=25?["good","Kantaa kävelijän, kelkan kanssa varoen"]:cm>=15?["warn","Kantaa kävelijän, kelkalle liian ohut"]:cm>=10?["warn","Heikko jää – vain jalan, äärimmäisen varoen"]:["bad","Ei kanna"];
+  box("jaa", `
+    <div class="row"><div class="icebig">${fmt(cm,0)} cm</div><span class="pill ${cls}">${txt}</span></div>
+    <div class="sub" style="margin-top:6px">Lokka · mitattu ${dateTxt}${age!=null?` (${age} vrk sitten)`:""} · ${src}${live||src!=="SYKE, havaintopaikka Lokka"?"":" · tallennettu arvo"}</div>
+    <div class="note">Mittaus on kolmen reiän keskiarvo rannan lähellä, eikä se kuvaa selkävesien jäätä. Mittaukset tehdään kuun 10., 20. ja 30. päivä, ja arvo päivittyy kun havaitsija toimittaa sen. Tekoaltaassa vedenpinta vaihtelee ja jää voi olla epätasaista. Yleisohje: jalan vähintään 10 cm, kelkalla 15–20 cm teräsjäätä.</div>
+    <div class="icetabs">
+      <button class="icetab on" data-k="hav" onclick="showIceMap('hav')">Havainnot</button>
+      <button class="icetab" data-k="malli" onclick="showIceMap('malli')">Mallikartta</button>
+    </div>
+    <div id="icemap"></div>
+    <div class="links">
+      <a href="https://www.foreca.fi/jaanpaksuus" target="_blank" rel="noopener">Foreca: jäänpaksuus</a>
+      <a href="https://wwwi2.ymparisto.fi/i2/90/hice2/vesitilanne.html" target="_blank" rel="noopener">SYKE: mallikartta ja ennuste</a>
+      <a href="https://wwwi3.ymparisto.fi/i3/tilanne/fin/Jaanpaksuus/Jaanpaksuus.htm" target="_blank" rel="noopener">SYKE: havainnot</a>
+      <a href="https://www.jarviwiki.fi/wiki/J%C3%A4%C3%A4tilanne" target="_blank" rel="noopener">Järvi-meriwiki: jäätilanne</a>
+    </div>`);
+  showIceMap("hav");
 }
 
 /* ---------- REVONTULET ---------- */
@@ -370,7 +442,7 @@ async function loadCam(){
 /* ---------- KÄYNNISTYS ---------- */
 async function loadAll(){
   $("updated").textContent = "päivitetään…";
-  renderIce();
+  loadIce();
   try{ await loadWeather(); }catch(e){ ["nyt","ennuste","tunnit","lumi"].forEach(id=>fail(id,"Säätietoja ei saatu haettua ("+e.message+").")); window.__cloudNight=null; }
   try{ await loadAurora(); }catch(e){ box("revontulet", `<div class="err">Revontuliennustetta ei saatu haettua (${e.message}).</div>
     <div class="links"><a href="https://www.ilmatieteenlaitos.fi/revontulet-ja-avaruussaa" target="_blank" rel="noopener">Ilmatieteen laitos</a></div>`); }
